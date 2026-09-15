@@ -1,0 +1,37 @@
+services:
+  database:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD privately}
+      PORTAL_DATABASE_PASSWORD: ${PORTAL_DATABASE_PASSWORD:?Set PORTAL_DATABASE_PASSWORD privately}
+      AGENT_DATABASE_PASSWORD: ${AGENT_DATABASE_PASSWORD:?Set AGENT_DATABASE_PASSWORD privately}
+    volumes:
+      - feedback_database:/var/lib/postgresql/data
+      - ./docker/init-databases.sh:/docker-entrypoint-initdb.d/10-feedback-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  portal:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_PORTAL_NAME: ${NEXT_PUBLIC_PORTAL_NAME:-Feedback Portal}
+        PORTAL_PUBLIC_ORIGIN: ${PORTAL_ORIGIN:?Set exact public HTTPS origin}
+        FEEDBACK_AGENT_ENABLED: ${FEEDBACK_AGENT_ENABLED:-false}
+    env_file: .env
+    environment:
+      PORTAL_BIND_HOST: 0.0.0.0
+      FEEDBACK_SIDECAR_ENV_FILE: /app/agent-native/.env
+    volumes:
+      - ./agent-native/.env:/app/agent-native/.env:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  feedback_database:

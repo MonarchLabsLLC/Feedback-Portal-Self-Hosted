@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "onboarding": {
+    "firstRun": {
+      "development": "off",
+      "production": "off"
+    }
+  },
+  "runtime": {
+    "auth": {
+      "enabled": true
+    },
+    "database": {
+      "required": true
+    },
+    "environment": {
+      "required": [
+        "AGENT_NATIVE_DATABASE_URL",
+        "BETTER_AUTH_SECRET",
+        "FEEDBACK_AGENT_BRIDGE_SECRET",
+        "FEEDBACK_AGENT_MODEL",
+        "FEEDBACK_AGENT_SESSION_SECRET",
+        "FEEDBACK_PORTAL_INTERNAL_URL",
+        "VITE_FEEDBACK_AGENT_HOST_ORIGIN"
+      ]
+    }
+  },
+  "diagnostics": {
+    "failOnBuild": true
+  }
+}

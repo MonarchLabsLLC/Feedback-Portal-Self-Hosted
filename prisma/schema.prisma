@@ -1,0 +1,734 @@
+// Feedback Portal - Prisma Schema
+// Self-hosted feedback. tenantId is the installation's security namespace.
+
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [pgvector(map: "vector"), pg_trgm]
+}
+
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum UserRole {
+  user
+
+  support
+  admin
+  superadmin
+}
+
+
+
+
+
+enum IssueType {
+  critical
+  bug
+  feature
+}
+
+enum IssueStatus {
+  open
+  investigating
+  planned
+  in_progress
+  back_burner
+  shipped
+  wont_fix
+}
+
+enum StorageProvider {
+  gcs
+}
+
+enum IssueEventType {
+  status_changed
+  merged
+  duplicate_merged
+  marked_as_duplicate
+
+
+  hidden
+  locked
+  unlocked
+  unhidden
+  comment_added
+  vote_added
+  assigned
+  unassigned
+}
+
+enum IssueClassification {
+  public_ticket
+  helpdesk_ticket
+}
+
+enum FeedbackAgentProposalStatus {
+  pending
+  executing
+  completed
+  rejected
+  expired
+  failed
+}
+
+enum FeedbackAgentExecutionStatus {
+  executing
+  completed
+  partial
+  failed
+}
+
+enum FeedbackAgentExecutionItemStatus {
+  pending
+  executing
+  completed
+  skipped_stale
+  failed
+}
+
+enum ChangelogCategory {
+  bug_fix
+  new_feature
+}
+
+
+enum NotificationType {
+  status_change
+  new_comment
+  staff_reply
+  mention
+  issue_merged
+  issue_shipped
+}
+
+// =============================================================================
+// CORE TABLES
+// =============================================================================
+
+/// Installation data namespace
+model Tenant {
+  ownerBootstrappedAt DateTime? @map("owner_bootstrapped_at")
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  aiSettings                   AiSetting?
+  users                        User[]
+  issues                       Issue[]
+  comments                     Comment[]
+  attachments                  Attachment[]
+  issueEvents                  IssueEvent[]
+
+
+  internalNotes                InternalNote[]
+  notificationPreferences      NotificationPreference[]
+  notifications                Notification[]
+  teamMembers                  TeamMember[]
+  changelogEntries             ChangelogEntry[]
+
+
+  feedbackAgentSessionTickets  FeedbackAgentSessionTicket[]
+  feedbackAgentSidecarSessions FeedbackAgentSidecarSession[]
+  feedbackAgentSelections      FeedbackAgentQuerySelection[]
+  feedbackAgentProposals       FeedbackAgentActionProposal[]
+  feedbackAgentExecutions      FeedbackAgentActionExecution[]
+
+  @@map("tenants")
+}
+
+
+/// User within a tenant
+model User {
+  id             String   @id @default(cuid())
+  tenantId       String   @map("tenant_id")
+  authProviderId String?  @map("auth_provider_id") // Installer-owned OIDC subject identifier
+  email          String
+  name           String?
+  avatarUrl      String?  @map("avatar_url")
+  role           UserRole @default(user)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  tenant                         Tenant                         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdIssues                  Issue[]                        @relation("IssueCreator")
+  reviewedIssues                 Issue[]                        @relation("IssueReviewer")
+  issueVotes                     IssueVote[]
+  comments                       Comment[]
+  commentVotes                   CommentVote[]
+  watchedIssues                  Watcher[]
+  uploadedAttachments            Attachment[]
+  issueEvents                    IssueEvent[]
+  internalNotes                  InternalNote[]
+  notificationPreference         NotificationPreference?
+  notifications                  Notification[]
+  actedNotifications             Notification[]                 @relation("NotificationActor")
+
+  feedbackAgentAccessState       FeedbackAgentAccessState?
+  feedbackAgentSessionTickets    FeedbackAgentSessionTicket[]
+  feedbackAgentSidecarSessions   FeedbackAgentSidecarSession[]
+  feedbackAgentSelections        FeedbackAgentQuerySelection[]
+  feedbackAgentCreatedProposals  FeedbackAgentActionProposal[]  @relation("FeedbackAgentProposalCreator")
+  feedbackAgentApprovedProposals FeedbackAgentActionProposal[]  @relation("FeedbackAgentProposalApprover")
+  feedbackAgentExecutions        FeedbackAgentActionExecution[]
+
+  @@unique([tenantId, email])
+  @@unique([authProviderId])
+  @@index([tenantId])
+  @@map("users")
+}
+
+/// Installer-managed application catalog
+model App {
+  id                    String   @id @default(cuid())
+  slug                  String   @unique
+  displayName           String   @map("display_name")
+  description           String?
+  iconUrl               String?  @map("icon_url")
+  isActive              Boolean  @default(true) @map("is_active")
+  sortOrder             Int      @default(0) @map("sort_order")
+
+
+
+
+
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  issues           Issue[]
+  changelogEntries ChangelogEntry[]
+
+
+  @@map("apps")
+}
+
+/// Team member for issue assignment (lightweight, not tied to User auth)
+model TeamMember {
+  id        String   @id @default(cuid())
+  tenantId  String   @map("tenant_id")
+  name      String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  tenant         Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assignedIssues Issue[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("team_members")
+}
+
+/// Feedback issue/card - the core entity
+model Issue {
+  id                 String              @id @default(cuid())
+  tenantId           String              @map("tenant_id")
+  appId              String              @map("app_id")
+  type               IssueType
+  status             IssueStatus         @default(open)
+  title              String
+  body               String              @db.Text
+  createdByUserId    String              @map("created_by_user_id")
+  canonicalIssueId   String?             @map("canonical_issue_id") // For merged duplicates
+  assignedToMemberId String?             @map("assigned_to_member_id")
+
+  classification     IssueClassification @default(public_ticket) @map("classification")
+  isHidden           Boolean             @default(false) @map("is_hidden")
+  isLocked           Boolean             @default(false) @map("is_locked")
+  isReviewed         Boolean             @default(false) @map("is_reviewed")
+  reviewedAt         DateTime?           @map("reviewed_at")
+  reviewedByUserId   String?             @map("reviewed_by_user_id")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+
+  // Relations
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  app               App                @relation(fields: [appId], references: [id])
+  createdBy         User               @relation("IssueCreator", fields: [createdByUserId], references: [id])
+  reviewedBy        User?              @relation("IssueReviewer", fields: [reviewedByUserId], references: [id])
+  canonicalIssue    Issue?             @relation("DuplicateOf", fields: [canonicalIssueId], references: [id])
+  assignedTo        TeamMember?        @relation(fields: [assignedToMemberId], references: [id], onDelete: SetNull)
+
+  duplicates        Issue[]            @relation("DuplicateOf")
+  votes             IssueVote[]
+  comments          Comment[]
+  watchers          Watcher[]
+  attachments       Attachment[]
+  tags              IssueTag[]
+  events            IssueEvent[]
+
+
+  embedding         IssueEmbedding?
+  internalNotes     InternalNote[]
+  notifications     Notification[]
+  changelogEntry    ChangelogEntry?
+
+  @@index([tenantId, appId, status, type])
+  @@index([tenantId, createdAt])
+  @@index([canonicalIssueId])
+  @@index([assignedToMemberId])
+
+  @@map("issues")
+}
+
+
+
+/// Vote on an issue (one per user per issue)
+model IssueVote {
+  issueId   String   @map("issue_id")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  issue Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([issueId, userId])
+  @@index([issueId])
+  @@map("issue_votes")
+}
+
+/// Comment on an issue
+model Comment {
+  id              String   @id @default(cuid())
+  issueId         String   @map("issue_id")
+  tenantId        String   @map("tenant_id")
+  userId          String   @map("user_id")
+  body            String   @db.Text
+  isStaff         Boolean  @default(false) @map("is_staff") // Staff/official response
+  isHelpdeskReply Boolean  @default(false) @map("is_helpdesk_reply")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  issue       Issue         @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  votes       CommentVote[]
+  attachments Attachment[]
+
+  @@index([issueId])
+  @@index([tenantId])
+  @@map("comments")
+}
+
+/// Vote on a comment (Reddit-style upvotes)
+model CommentVote {
+  commentId String   @map("comment_id")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, userId])
+  @@index([commentId])
+  @@map("comment_votes")
+}
+
+/// File attachment (screenshots, etc.)
+model Attachment {
+  id               String          @id @default(cuid())
+  tenantId         String          @map("tenant_id")
+  issueId          String?         @map("issue_id")
+  commentId        String?         @map("comment_id")
+  uploadedByUserId String          @map("uploaded_by_user_id")
+  storageProvider  StorageProvider @default(gcs) @map("storage_provider")
+  storageKey       String          @map("storage_key")
+  fileName         String          @map("file_name")
+  mimeType         String          @map("mime_type")
+  sizeBytes        Int             @map("size_bytes")
+  widthPx          Int?            @map("width_px")
+  heightPx         Int?            @map("height_px")
+  createdAt        DateTime        @default(now()) @map("created_at")
+
+  // Relations
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  issue      Issue?   @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  comment    Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  uploadedBy User     @relation(fields: [uploadedByUserId], references: [id])
+
+  @@index([issueId])
+  @@index([commentId])
+  @@index([tenantId])
+  @@map("attachments")
+}
+
+/// User following an issue for notifications
+model Watcher {
+  issueId   String   @map("issue_id")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Per-issue notification channel preferences
+  inAppEnabled Boolean @default(true) @map("in_app_enabled")
+  emailEnabled Boolean @default(true) @map("email_enabled")
+
+
+  // Relations
+  issue Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([issueId, userId])
+  @@index([issueId])
+  @@map("watchers")
+}
+
+/// Tags/labels on issues
+model IssueTag {
+  id        String   @id @default(cuid())
+  issueId   String   @map("issue_id")
+  tag       String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  issue Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@unique([issueId, tag])
+  @@index([tag])
+  @@map("issue_tags")
+}
+
+/// Audit log for issue events
+model IssueEvent {
+  id          String         @id @default(cuid())
+  issueId     String         @map("issue_id")
+  tenantId    String         @map("tenant_id")
+  actorUserId String         @map("actor_user_id")
+  type        IssueEventType
+  payload     Json?          @db.JsonB
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  // Relations
+  issue  Issue  @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actor  User   @relation(fields: [actorUserId], references: [id])
+
+  @@index([issueId])
+  @@index([tenantId, createdAt])
+  @@map("issue_events")
+}
+
+
+
+/// Vector embeddings for semantic similarity search
+model IssueEmbedding {
+  id        String                      @id @default(cuid())
+  issueId   String                      @unique @map("issue_id")
+  embedding Unsupported("vector(1536)") // Optional OpenAI semantic discovery
+  content   String                      @db.Text // The text that was embedded
+  model     String                      @default("text-embedding-3-small")
+  createdAt DateTime                    @default(now()) @map("created_at")
+  updatedAt DateTime                    @updatedAt @map("updated_at")
+
+  // Relations
+  issue Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@map("issue_embeddings")
+}
+
+/// Admin-only internal notes on issues (private thread, not visible to users)
+model InternalNote {
+  id        String   @id @default(cuid())
+  issueId   String   @map("issue_id")
+  tenantId  String   @map("tenant_id")
+  userId    String   @map("user_id")
+  body      String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  issue  Issue  @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([issueId])
+  @@index([tenantId])
+  @@map("internal_notes")
+}
+
+/// One-time browser-to-sidecar launch ticket. Only the SHA-256 token hash is stored.
+model FeedbackAgentSessionTicket {
+  id               String    @id @default(cuid())
+  tenantId         String    @map("tenant_id")
+  userId           String    @map("user_id")
+  tokenHash        String    @unique @map("token_hash")
+  expiresAt        DateTime  @map("expires_at")
+  consumedAt       DateTime? @map("consumed_at")
+  invalidatedAt    DateTime? @map("invalidated_at")
+  accessGeneration Int       @map("access_generation")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  tenant  Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user    User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session FeedbackAgentSidecarSession?
+
+  @@index([tenantId, expiresAt])
+  @@index([userId, createdAt])
+  @@map("feedback_agent_session_tickets")
+}
+
+model FeedbackAgentAccessState {
+  userId     String   @id @map("user_id")
+  generation Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("feedback_agent_access_states")
+}
+
+model FeedbackAgentSidecarSession {
+  id               String    @id @default(cuid())
+  tenantId         String    @map("tenant_id")
+  userId           String    @map("user_id")
+  ticketId         String    @unique @map("ticket_id")
+  accessGeneration Int       @map("access_generation")
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticket FeedbackAgentSessionTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, revokedAt, expiresAt])
+  @@index([userId, revokedAt, expiresAt])
+  @@map("feedback_agent_sidecar_sessions")
+}
+
+model FeedbackAgentBridgeNonce {
+  nonce     String   @id
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([expiresAt])
+  @@map("feedback_agent_bridge_nonces")
+}
+
+/// Exact query cohort that a conversational follow-up can safely reference.
+model FeedbackAgentQuerySelection {
+  id           String   @id @default(cuid())
+  tenantId     String   @map("tenant_id")
+  createdById  String   @map("created_by_id")
+  threadId     String   @map("thread_id")
+  query        Json
+  snapshots    Json
+  matchedCount Int      @map("matched_count")
+  actionable   Boolean  @default(false)
+  expiresAt    DateTime @map("expires_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User   @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdById, threadId, expiresAt])
+  @@map("feedback_agent_query_selections")
+}
+
+model FeedbackAgentActionProposal {
+  id                      String                      @id @default(cuid())
+  tenantId                String                      @map("tenant_id")
+  createdById             String                      @map("created_by_id")
+  approvedById            String?                     @map("approved_by_id")
+  action                  String
+  status                  FeedbackAgentProposalStatus @default(pending)
+  payload                 Json
+  preview                 Json
+  resourceVersionSnapshot Json                        @map("resource_version_snapshot")
+  requestHash             String                      @map("request_hash")
+  proposalHash            String                      @map("proposal_hash")
+  idempotencyKey          String                      @unique @map("idempotency_key")
+  threadId                String                      @map("thread_id")
+  runId                   String                      @map("run_id")
+  turnId                  String                      @map("turn_id")
+  expiresAt               DateTime                    @map("expires_at")
+  approvedToolCallHash    String?                     @map("approved_tool_call_hash")
+  approvedAt              DateTime?                   @map("approved_at")
+  startedAt               DateTime?                   @map("started_at")
+  completedAt             DateTime?                   @map("completed_at")
+  failureMessage          String?                     @map("failure_message") @db.Text
+  createdAt               DateTime                    @default(now()) @map("created_at")
+  updatedAt               DateTime                    @updatedAt @map("updated_at")
+
+  tenant     Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy  User                          @relation("FeedbackAgentProposalCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  approvedBy User?                         @relation("FeedbackAgentProposalApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  execution  FeedbackAgentActionExecution?
+
+  @@index([tenantId, status, expiresAt])
+  @@index([createdById, createdAt])
+  @@map("feedback_agent_action_proposals")
+}
+
+model FeedbackAgentActionExecution {
+  id             String                       @id @default(cuid())
+  tenantId       String                       @map("tenant_id")
+  proposalId     String                       @unique @map("proposal_id")
+  userId         String                       @map("user_id")
+  status         FeedbackAgentExecutionStatus @default(executing)
+  requestHash    String                       @map("request_hash")
+  idempotencyKey String                       @unique @map("idempotency_key")
+  threadId       String                       @map("thread_id")
+  runId          String                       @map("run_id")
+  turnId         String                       @map("turn_id")
+  result         Json?
+  failureMessage String?                      @map("failure_message") @db.Text
+  startedAt      DateTime                     @default(now()) @map("started_at")
+  completedAt    DateTime?                    @map("completed_at")
+  createdAt      DateTime                     @default(now()) @map("created_at")
+  updatedAt      DateTime                     @updatedAt @map("updated_at")
+
+  tenant   Tenant                             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user     User                               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  proposal FeedbackAgentActionProposal        @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  items    FeedbackAgentActionExecutionItem[]
+
+  @@index([tenantId, status, createdAt])
+  @@map("feedback_agent_action_executions")
+}
+
+model FeedbackAgentActionExecutionItem {
+  id             String                           @id @default(cuid())
+  executionId    String                           @map("execution_id")
+  targetKey      String                           @map("target_key")
+  issueId        String?                          @map("issue_id")
+  status         FeedbackAgentExecutionItemStatus @default(pending)
+  result         Json?
+  failureMessage String?                          @map("failure_message") @db.Text
+  startedAt      DateTime?                        @map("started_at")
+  completedAt    DateTime?                        @map("completed_at")
+  createdAt      DateTime                         @default(now()) @map("created_at")
+  updatedAt      DateTime                         @updatedAt @map("updated_at")
+
+  execution FeedbackAgentActionExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+
+  @@unique([executionId, targetKey])
+  @@index([executionId, status])
+  @@index([issueId])
+  @@map("feedback_agent_action_execution_items")
+}
+
+// =============================================================================
+// NOTIFICATION SYSTEM
+// =============================================================================
+
+/// Global notification preferences per user
+model NotificationPreference {
+  id       String @id @default(cuid())
+  userId   String @unique @map("user_id")
+  tenantId String @map("tenant_id")
+
+  // Channel toggles (defaults for new follows)
+  inAppEnabled Boolean @default(true) @map("in_app_enabled")
+  emailEnabled Boolean @default(true) @map("email_enabled")
+
+
+  // Event type toggles
+  statusChanges Boolean @default(true) @map("status_changes")
+  newComments   Boolean @default(true) @map("new_comments")
+  staffReplies  Boolean @default(true) @map("staff_replies")
+  mentions      Boolean @default(true)
+
+  // Contact info for SMS
+
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("notification_preferences")
+}
+
+/// In-app notification storage
+model Notification {
+  id       String           @id @default(cuid())
+  userId   String           @map("user_id")
+  tenantId String           @map("tenant_id")
+  type     NotificationType
+  title    String
+  body     String
+  link     String? // URL to navigate to when clicked
+
+  // Related entities
+  issueId   String? @map("issue_id")
+  commentId String? @map("comment_id")
+  actorId   String? @map("actor_id") // Who triggered the notification
+
+  isRead Boolean   @default(false) @map("is_read")
+  readAt DateTime? @map("read_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  issue  Issue? @relation(fields: [issueId], references: [id], onDelete: SetNull)
+  actor  User?  @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([userId, tenantId, isRead])
+  @@index([userId, createdAt])
+  @@index([tenantId])
+  @@map("notifications")
+}
+
+// =============================================================================
+// CHANGELOG
+// =============================================================================
+
+/// Changelog entry generated when an issue is shipped
+model ChangelogEntry {
+  id                String            @id @default(cuid())
+  tenantId          String            @map("tenant_id")
+  issueId           String            @unique @map("issue_id")
+  title             String
+  narrative         String            @db.Text
+  adminCloseoutNote String?           @map("admin_closeout_note") @db.Text
+  category          ChangelogCategory
+  appId             String            @map("app_id")
+  shippedAt         DateTime          @map("shipped_at")
+  isPublished       Boolean           @default(true) @map("is_published")
+  modelUsed         String?           @map("model_used")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  // Relations
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  issue  Issue  @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  app    App    @relation(fields: [appId], references: [id])
+
+  @@index([tenantId, shippedAt])
+  @@index([tenantId, category])
+  @@map("changelog_entries")
+}
+
+/// Encrypted deployment overrides; never returned as raw settings.
+model AiSetting {
+  tenantId String @id @map("tenant_id")
+  openrouterKey String? @map("openrouter_key") @db.Text
+  openaiKey String? @map("openai_key") @db.Text
+  textModel String? @map("text_model")
+  agentModel String? @map("agent_model")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@map("ai_settings")
+}
