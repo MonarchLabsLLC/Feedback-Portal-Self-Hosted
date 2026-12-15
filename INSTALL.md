@@ -157,8 +157,8 @@ installer. Do not publish the internal bridge or sidecar port.
 
 Manual feedback needs no AI key. Set OPENROUTER_API_KEY privately for text
 enhancement/changelog drafting. Default text and agent model:
-[DeepSeek V4.1 Flash](https://openrouter.ai/deepseek/deepseek-v4.1-flash),
-`deepseek/deepseek-v4.1-flash`. FEEDBACK_TEXT_MODEL and FEEDBACK_AGENT_MODEL are
+[DeepSeek V4.1 Flash 1214](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214),
+`deepseek/deepseek-v4.1-flash-1214`. FEEDBACK_TEXT_MODEL and FEEDBACK_AGENT_MODEL are
 environment defaults. Models must use OpenRouter’s owner/model identifier.
 
 OPENAI_API_KEY is optional for existing voice transcription and embedding

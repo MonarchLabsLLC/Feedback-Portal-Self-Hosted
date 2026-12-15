@@ -67,7 +67,7 @@ test("production HTTP authentication, permissions and server-only provider confi
       const body=JSON.stringify({sessionId:session.sessionId,actor:{email:user.email,tenantId:user.tenantId}}), token=signedConfig(body);
       const call=(raw:string,jwt:string)=>request("/api/internal/agent-native/configuration/resolve",new Map(),{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+jwt},body:raw});
       const response=await call(body,token);assert.equal(response.status,200);assert.equal(response.headers.get("cache-control"),"no-store");
-      const result=await response.json();assert.equal(result.data.model,"deepseek/deepseek-v4.1-flash");assert.equal(result.data.apiKey,"synthetic-qa-never-real-provider-key");
+      const result=await response.json();assert.equal(result.data.model,"deepseek/deepseek-v4.1-flash-1214");assert.equal(result.data.apiKey,"synthetic-qa-never-real-provider-key");
       assert.equal((await call(body,token)).status,401);
       assert.equal((await call(body+" ",signedConfig(body))).status,401);
       assert.equal((await call(body,signedConfig(body).slice(0,-2)+"XX")).status,401);

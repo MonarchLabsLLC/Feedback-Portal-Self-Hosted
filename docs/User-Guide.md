@@ -62,7 +62,7 @@ Shipped tickets can produce changelog entries. Optional OpenRouter drafts reader
 
 ## AI Setup
 
-Admin → AI Settings accepts an OpenRouter key and separate text/agent models. Recommended default: deepseek/deepseek-v4.1-flash. Optional OpenAI configuration enables voice transcription and semantic discovery of already indexed feedback.
+Admin → AI Settings accepts an OpenRouter key and separate text/agent models. The default model is deepseek/deepseek-v4.1-flash-1214. If its providers are unavailable, the portal tries the previous V4.1 Flash model. Your custom selections stay in effect. Optional OpenAI configuration enables voice transcription and semantic discovery of already indexed feedback.
 
 Saved keys use AES-256-GCM with an independent deployment-owned encryption key. Without that key, credential persistence is disabled and the operator uses environment configuration. Keys are always masked.
 

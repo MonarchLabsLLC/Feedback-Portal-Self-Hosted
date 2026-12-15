@@ -24,7 +24,7 @@ export default createAgentChatPlugin({
   initialToolNames: INITIAL_TOOL_NAMES,
   engine: createFeedbackAgentEngine(),
   // guard:allow-env-credential — deployment-owned non-secret model identifier
-  model: process.env.FEEDBACK_AGENT_MODEL || "deepseek/deepseek-v4.1-flash",
+  model: process.env.FEEDBACK_AGENT_MODEL || "deepseek/deepseek-v4.1-flash-1214",
   leanPrompt: true,
   nativeActionsInDev: true,
   durableBackgroundRuns: false,

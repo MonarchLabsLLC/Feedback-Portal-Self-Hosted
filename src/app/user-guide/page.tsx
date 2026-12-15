@@ -60,7 +60,7 @@ const topics = [
   [
     "ai-settings",
     "AI Setup",
-    "Admin → AI Settings accepts an OpenRouter key and separate text/agent models. Recommended default: deepseek/deepseek-v4.1-flash. Optional OpenAI configuration enables voice transcription and semantic discovery of already indexed feedback.",
+    "Admin → AI Settings accepts an OpenRouter key and separate text/agent models. The default model is deepseek/deepseek-v4.1-flash-1214. If its providers are unavailable, the portal tries the previous V4.1 Flash model. Your custom selections stay in effect. Optional OpenAI configuration enables voice transcription and semantic discovery of already indexed feedback.",
     "Saved keys use AES-256-GCM with an independent deployment-owned encryption key. Without that key, credential persistence is disabled and the operator uses environment configuration. Keys are always masked.",
     "Saved overrides take priority. Clearing an override returns to environment configuration; it does not erase an environment key. Save before testing; fixed official provider tests may consume small amounts of credits.",
     "AI providers receive the necessary text or audio. The operator should review provider terms and inform users about data processing. AI settings do not enable Agent Native’s deployment flags."
