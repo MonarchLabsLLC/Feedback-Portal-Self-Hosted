@@ -12,7 +12,7 @@ request-bound, fresh-session-validated host configuration API.
 
 The model provider seam remains `FeedbackAgentTenantProvider`; the default
 implementation resolves installation overrides/environment through the host.
-Default model: `deepseek/deepseek-v4.1-flash` on OpenRouter. Frontend model labels
+Default model: `deepseek/deepseek-v4.1-flash-1214` on OpenRouter. Frontend model labels
 are informational; the server resolver always selects the actual model.
 
 Tickets are consumed once within 60 seconds. Sidecar cookies are HttpOnly,

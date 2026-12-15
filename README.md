@@ -71,8 +71,8 @@ database, session secrets, identity client or deployment.
 ## Optional integrations
 
 - **OpenRouter:** text enhancement, changelog drafting and Agent Native.
-  Default text/agent model: [DeepSeek V4.1 Flash](https://openrouter.ai/deepseek/deepseek-v4.1-flash),
-  `deepseek/deepseek-v4.1-flash`.
+  Default text/agent model: [DeepSeek V4.1 Flash 1214](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214),
+  `deepseek/deepseek-v4.1-flash-1214`.
 - **OpenAI:** existing voice transcription and semantic candidate discovery.
   Discovery requires previously indexed 1536-dimensional embeddings; this release
   does not include a production indexing/backfill worker.

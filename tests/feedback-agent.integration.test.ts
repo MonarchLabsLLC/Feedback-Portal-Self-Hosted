@@ -728,6 +728,14 @@ test("isolated Agent Native product security and business operations", async (t)
         let generations = 0;
         globalThis.fetch = async (input) => {
           const url = String(input instanceof Request ? input.url : input);
+          const model = "deepseek/deepseek-v4.1-flash-1214";
+          if (url === "https://openrouter.ai/api/v1/models/" + model + "/endpoints") {
+            return Response.json({ data: { id: model, endpoints: [{
+              tag: "relace/fp4", status: 0, uptime_last_5m: 100, uptime_last_30m: 100, uptime_last_1d: 100,
+              pricing: { prompt: "8e-8", completion: "1e-7", input_cache_read: "6e-9", discount: 0 },
+              supported_parameters: ["response_format"],
+            }] } });
+          }
           if (url !== "https://openrouter.ai/api/v1/chat/completions")
             throw new Error(
               "Unexpected network request in isolated changelog test",

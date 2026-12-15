@@ -28,9 +28,9 @@ const environment = {
   APP_BASE_PATH: basePath,
   VITE_APP_BASE_PATH: basePath,
   // guard:allow-env-credential — deployment-owned public model label, not a key
-  VITE_FEEDBACK_AGENT_MODEL: process.env.FEEDBACK_AGENT_MODEL || "deepseek/deepseek-v4.1-flash",
+  VITE_FEEDBACK_AGENT_MODEL: process.env.FEEDBACK_AGENT_MODEL || "deepseek/deepseek-v4.1-flash-1214",
   // guard:allow-env-credential — default deployment model identifier, not a key
-  FEEDBACK_AGENT_MODEL: process.env.FEEDBACK_AGENT_MODEL || "deepseek/deepseek-v4.1-flash",
+  FEEDBACK_AGENT_MODEL: process.env.FEEDBACK_AGENT_MODEL || "deepseek/deepseek-v4.1-flash-1214",
 }
 
 const executable =

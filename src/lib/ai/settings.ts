@@ -2,7 +2,8 @@ import "server-only";
 import { db } from "@/lib/db";
 import { credentialEncryptionKey, encryptCredential, decryptCredential } from "./credential-crypto";
 import { z } from "zod";
-export const DEFAULT_TEXT_MODEL = "deepseek/deepseek-v4.1-flash";
+import { FLASH } from "./flash";
+export const DEFAULT_TEXT_MODEL = FLASH;
 const model = z.string().trim().min(3).max(150).regex(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.:-]+$/);
 export const settingsInput = z.object({
   openrouterKey: z.string().trim().min(8).max(4096).optional(),
